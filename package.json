@@ -62,6 +62,8 @@
     "test:rules": "npx -y firebase-tools emulators:exec --only firestore --project demo-forum-rules \"node --import ./tests/rules/register.mjs --test tests/rules/forum-rules.test.mjs\"",
     "seed:regions": "bun scripts/seed-regions.mjs",
     "test:region": "bun test tests/region-utils.test.js tests/region-backend.test.js",
+    "test:notifications": "bun test tests/notifications-ui.test.js",
+    "test:backfill": "npx -y firebase-tools emulators:exec --only firestore --project demo-backfill-followers \"bun test tests/backfill-followers.test.js\"",
     "test:region:rules": "npx -y firebase-tools emulators:exec --only firestore --project demo-region-rules \"node --test tests/rules/region-rules.test.mjs\""
   },
   "private": true

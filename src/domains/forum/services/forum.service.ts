@@ -1,11 +1,13 @@
 import {
-  addDoc,
   collection,
+  collectionGroup,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   runTransaction,
@@ -13,10 +15,13 @@ import {
   startAfter,
   updateDoc,
   where,
+  writeBatch,
+  type DocumentData,
   type DocumentReference,
   type QueryConstraint,
   type QueryDocumentSnapshot,
   type Timestamp,
+  type Unsubscribe,
 } from 'firebase/firestore';
 
 import { auth, db } from '@/services/firebase';
@@ -33,6 +38,7 @@ import type {
   ForumMessage,
   ForumTopic,
   TopicFeedSort,
+  TopicFollow,
   UpdateForumMessageDTO,
   UpdateForumTopicDTO,
   VoteType,
@@ -41,6 +47,7 @@ import type {
 const TOPICS_COLLECTION = 'forum_topics';
 const MESSAGES_SUBCOLLECTION = 'messages';
 const VOTES_SUBCOLLECTION = 'votes';
+const FOLLOWERS_SUBCOLLECTION = 'followers';
 
 export type ForumCursor = QueryDocumentSnapshot | null;
 
@@ -165,7 +172,12 @@ export async function createForumTopic(dto: CreateForumTopicDTO): Promise<ForumT
     updated_at: serverTimestamp(),
   };
 
-  const topicRef = await addDoc(collection(db, TOPICS_COLLECTION), topicData);
+  // The author follows their own topic in the same write (AC8).
+  const topicRef = doc(collection(db, TOPICS_COLLECTION));
+  const batch = writeBatch(db);
+  batch.set(topicRef, topicData);
+  batch.set(doc(topicRef, FOLLOWERS_SUBCOLLECTION, dto.authorId), newFollowerData(topicRef.id, dto.authorId, topicData.title));
+  await batch.commit();
 
   return mapDocToForumTopic(topicRef.id, {
     ...topicData,
@@ -439,4 +451,73 @@ export async function getUserMessageVote(topicId: string, messageId: string, use
   );
   if (!snap.exists()) return null;
   return snap.data().vote_type as VoteType;
+}
+
+function newFollowerData(topicId: string, userId: string, topicTitle: string) {
+  return {
+    user_id: userId,
+    topic_id: topicId,
+    topic_title: topicTitle,
+    followed_at: serverTimestamp(),
+    unread_replies: 0,
+    last_reply_at: null,
+    last_reply_author_name: null,
+  };
+}
+
+function followerRef(topicId: string, userId: string) {
+  return doc(db, TOPICS_COLLECTION, topicId, FOLLOWERS_SUBCOLLECTION, userId);
+}
+
+function mapDocToTopicFollow(data: DocumentData): TopicFollow {
+  return {
+    topicId: data.topic_id,
+    topicTitle: data.topic_title,
+    followedAt: toDate(data.followed_at as Timestamp),
+    unreadReplies: data.unread_replies ?? 0,
+    lastReplyAt: data.last_reply_at ? toDate(data.last_reply_at as Timestamp) : null,
+    lastReplyAuthorName: data.last_reply_author_name ?? null,
+  };
+}
+
+// Following twice keeps the existing follow (E8).
+export async function followTopic(topicId: string, userId: string, topicTitle: string): Promise<void> {
+  const ref = followerRef(topicId, userId);
+  await runTransaction(db, async (tx) => {
+    if ((await tx.get(ref)).exists()) return;
+    tx.set(ref, newFollowerData(topicId, userId, topicTitle));
+  });
+}
+
+export async function unfollowTopic(topicId: string, userId: string): Promise<void> {
+  await deleteDoc(followerRef(topicId, userId));
+}
+
+export async function markTopicSeen(topicId: string, userId: string): Promise<void> {
+  const ref = followerRef(topicId, userId);
+  const snap = await getDoc(ref);
+  if (!snap.exists() || !snap.data().unread_replies) return;
+  await updateDoc(ref, { unread_replies: 0 });
+}
+
+export function subscribeToTopicFollow(
+  topicId: string,
+  userId: string,
+  cb: (follow: TopicFollow | null) => void
+): Unsubscribe {
+  return onSnapshot(followerRef(topicId, userId), (snap) => cb(snap.exists() ? mapDocToTopicFollow(snap.data()) : null));
+}
+
+export function subscribeToFollowedTopics(userId: string, cb: (follows: TopicFollow[]) => void): Unsubscribe {
+  const q = query(collectionGroup(db, FOLLOWERS_SUBCOLLECTION), where('user_id', '==', userId));
+  return onSnapshot(q, (snap) => cb(snap.docs.map((d) => mapDocToTopicFollow(d.data()))));
+}
+
+export function subscribeToUnreadFollowedTopics(userId: string, cb: (follows: TopicFollow[]) => void): Unsubscribe {
+  const q = query(
+    collectionGroup(db, FOLLOWERS_SUBCOLLECTION),
+    where('user_id', '==', userId),
+    where('unread_replies', '>', 0)
+  );
+  return onSnapshot(q, (snap) => cb(snap.docs.map((d) => mapDocToTopicFollow(d.data()))));
 }

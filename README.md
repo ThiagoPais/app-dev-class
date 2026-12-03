@@ -64,6 +64,29 @@ install it. The `preview` profile creates a release APK with the JavaScript bund
 included, so it can launch without a Metro server. The `production` profile builds
 an AAB for Google Play. See [Expo's APK guide](https://docs.expo.dev/build-reference/apk/).
 
+## Push notifications
+
+Push notifications only work in a development or release build on an Android
+device, not in Expo Go. The app uses the EAS project `arthur` and the package
+`com.anonymous.devapp`, with Firebase Cloud Messaging set up through
+`google-services.json`.
+
+Upload the Firebase Cloud Messaging V1 service-account key to the EAS project
+once (Android, Google Service Account, FCM V1):
+
+```bash
+bunx eas-cli credentials
+```
+
+Build and install a development build, then start Metro:
+
+```bash
+bunx eas-cli build --profile development --platform android
+bunx expo start
+```
+
+The push functions and their deploy steps are in [backend setup](functions/README.md).
+
 Before building, check the project:
 
 ```bash

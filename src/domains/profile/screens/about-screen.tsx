@@ -30,6 +30,16 @@ const features: { icon: IoniconName; title: string; description: string }[] = [
   },
 ];
 
+const byName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name, 'pt-BR');
+
+// TODO: replace the placeholders with the real designers.
+const designers: { name: string; role: string; avatarUrl: string | null }[] = [
+  { name: 'Designer Três', role: 'Design de interface', avatarUrl: null },
+  { name: 'Designer Um', role: 'Design de interface', avatarUrl: null },
+  { name: 'Designer Dois', role: 'Design de interface', avatarUrl: null },
+].sort(byName);
+
 const developers: { name: string; github: string; avatarUrl: string }[] = [
   {
     name: 'Thiago Cardoso',
@@ -46,7 +56,7 @@ const developers: { name: string; github: string; avatarUrl: string }[] = [
     github: 'https://github.com/ArthurBrasa',
     avatarUrl: 'https://avatars.githubusercontent.com/u/66705986?v=4',
   },
-];
+].sort(byName);
 
 function goBack() {
   if (router.canGoBack()) router.back();
@@ -102,6 +112,19 @@ export function AboutScreen() {
               <View style={styles.featureCopy}>
                 <Text style={styles.featureTitle}>{feature.title}</Text>
                 <Text style={styles.featureDescription}>{feature.description}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Designers</Text>
+          {designers.map((designer) => (
+            <View key={designer.name} style={styles.developer}>
+              <UserAvatar avatarUrl={designer.avatarUrl} name={designer.name} size={44} />
+              <View style={styles.featureCopy}>
+                <Text style={styles.featureTitle}>{designer.name}</Text>
+                <Text style={styles.featureDescription}>{designer.role}</Text>
               </View>
             </View>
           ))}

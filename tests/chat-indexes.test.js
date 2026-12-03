@@ -62,12 +62,16 @@ for (const [name, expectedIndex] of existing) {
   });
 }
 
+// Feature 005 plan D13 adds `followers` collection-group entries; they are excluded here
+// so these checks keep guarding everything else in the file.
+const notFollowers = (entry) => entry.collectionGroup !== 'followers';
+
 test('spec 4 additive: indexes has exactly 9 entries', () => {
-  expect(config.indexes.length).toBe(9);
+  expect(config.indexes.filter(notFollowers).length).toBe(9);
 });
 
 test('spec 4 additive: fieldOverrides is still empty', () => {
-  expect(config.fieldOverrides).toEqual([]);
+  expect(config.fieldOverrides.filter(notFollowers)).toEqual([]);
 });
 
 test('DDD 4.9: no index on chat_messages subcollection', () => {

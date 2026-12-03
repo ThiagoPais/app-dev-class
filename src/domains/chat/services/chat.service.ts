@@ -1,4 +1,6 @@
 import {
+  arrayRemove,
+  arrayUnion,
   collection,
   deleteField,
   doc,
@@ -180,6 +182,18 @@ export function subscribeToUserChats(
     (snaps) => onChange(snaps.docs.map((d) => mapDocToChat(d.id, d.data()))),
     onError
   );
+}
+
+/** Mutes or unmutes push notifications for one chat (the chat still counts as unread). */
+export async function setChatMuted(userId: string, chatId: string, muted: boolean): Promise<void> {
+  await updateDoc(doc(db, 'users', userId), {
+    muted_chat_ids: muted ? arrayUnion(chatId) : arrayRemove(chatId),
+  });
+}
+
+/** Live list of the chat IDs the user muted. */
+export function subscribeToMutedChats(userId: string, cb: (chatIds: string[]) => void): Unsubscribe {
+  return onSnapshot(doc(db, 'users', userId), (snap) => cb(snap.data()?.muted_chat_ids ?? []));
 }
 
 export async function markChatAsRead(chatId: string, userId: string): Promise<void> {

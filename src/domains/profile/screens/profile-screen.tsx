@@ -14,10 +14,10 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/domains/auth';
+import { unregisterDevice, useInbox } from '@/domains/notifications';
 import { BrandColors } from '@/shared/constants/colors';
 
 import { useAvatarPicker } from '../hooks/use-avatar-picker';
-import { useNotifications } from '../hooks/use-notifications';
 
 type IoniconName = keyof typeof Ionicons.glyphMap;
 
@@ -31,10 +31,12 @@ interface MenuItem {
 
 const chatItems: MenuItem[] = [
   { icon: 'chatbubbles-outline', label: 'Minhas conversas', href: '/chat' },
+  { icon: 'bookmark-outline', label: 'Tópicos seguidos', href: '/forum/following' },
 ];
 
 const preferenceItems: MenuItem[] = [
   { icon: 'notifications-outline', label: 'Notificações', href: '/notifications' },
+  { icon: 'options-outline', label: 'Configurar notificações', href: '/notification-settings' },
   { icon: 'search-outline', label: 'Preferências de busca' },
 ];
 
@@ -124,16 +126,21 @@ export function ProfileScreen() {
   const { top } = useSafeAreaInsets();
   const { logout, user } = useAuth();
   const { errorMessage, isUploading, pickAvatar } = useAvatarPicker();
-  const { unreadCount } = useNotifications();
+  const { unreadCount } = useInbox();
 
   const fullName = user?.fullName ?? 'Usuário';
   const handle = user?.email ? `@${user.email.split('@')[0]}` : '';
 
-  const handleLogout = useCallback(() => {
+  const userId = user?.id;
+  const handleLogout = useCallback(async () => {
+    // Stop pushes to this phone first; a failure (e.g. offline) must not block logout.
+    if (userId) {
+      await unregisterDevice(userId).catch((error) => console.warn('[push] unregister failed', error));
+    }
     logout().catch(() => {
       Alert.alert('Não foi possível sair', 'Tente novamente em alguns instantes.');
     });
-  }, [logout]);
+  }, [logout, userId]);
 
   return (
     <View style={styles.screen}>

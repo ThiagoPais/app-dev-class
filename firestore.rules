@@ -164,6 +164,29 @@ service cloud.firestore {
           && voteFollowedByCounters(topicPath(topicId));
       }
 
+      // A user's follow of this topic; the reply function updates the last_* fields and the counter.
+      match /followers/{followerId} {
+        // The document ID is the follower's uid, so this also lets the owner check a follow that does not exist.
+        allow read: if isOwner(followerId);
+        allow create: if isOwner(followerId)
+          && request.resource.data.keys().hasOnly(['user_id', 'topic_id', 'topic_title', 'followed_at',
+            'unread_replies', 'last_reply_at', 'last_reply_author_name'])
+          && request.resource.data.keys().hasAll(['user_id', 'topic_id', 'topic_title', 'followed_at',
+            'unread_replies', 'last_reply_at', 'last_reply_author_name'])
+          && request.resource.data.user_id == followerId
+          && request.resource.data.topic_id == topicId
+          && request.resource.data.topic_title is string
+          && request.resource.data.followed_at == request.time
+          && request.resource.data.unread_replies == 0
+          && request.resource.data.last_reply_at == null
+          && request.resource.data.last_reply_author_name == null
+          && getAfter(topicPath(topicId)).data.is_deleted == false;
+        allow update: if isOwner(followerId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['unread_replies'])
+          && request.resource.data.unread_replies == 0;
+        allow delete: if isOwner(followerId);
+      }
+
       match /messages/{messageId} {
         // Authors can still read their removed reply so a retried delete is a no-op.
         allow read: if isAuthenticated() && topicAvailable(topicId)
@@ -218,6 +241,11 @@ service cloud.firestore {
             && voteFollowedByCounters(messagePath(topicId, messageId));
         }
       }
+    }
+
+    // Collection-group reads of follows (followed topics list and inbox) return only the reader's own.
+    match /{path=**}/followers/{followerId} {
+      allow read: if isAuthenticated() && resource.data.user_id == request.auth.uid;
     }
 
     // ---------- Chat ----------

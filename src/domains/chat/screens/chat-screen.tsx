@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,9 +16,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AppButton, UserAvatar } from '@/shared/components/ui';
 import { BrandColors } from '@/shared/constants/colors';
+import { setActiveScreen } from '@/shared/utils/active-screen';
 import { showAlert } from '@/shared/utils/dialogs';
 
 import { MAX_MESSAGE_LENGTH } from '../constants';
+import { useChatMute } from '../hooks/use-chat-mute';
 import { useDirectChat } from '../hooks/use-direct-chat';
 import type { ChatContact, ConversationMessage } from '../models/chat.types';
 
@@ -39,6 +41,25 @@ export function ChatScreen({ participant }: { participant: ChatContact }) {
   const listRef = useRef<FlatList<ConversationMessage>>(null);
   const scrolledToId = useRef<string | null>(null);
   const canSend = chat.canSend && Boolean(text.trim());
+  const { chatId } = chat;
+  const { isMuted, toggleMute } = useChatMute(chatId);
+  const muteLabel = isMuted ? 'Reativar notificações' : 'Silenciar conversa';
+
+  const handleToggleMute = () => {
+    toggleMute().catch((error) => {
+      console.warn('[chat] Failed to change mute:', error);
+      showAlert('Não foi possível alterar as notificações.', 'Tente novamente.');
+    });
+  };
+
+  // Pushes for this conversation show no banner while it is open.
+  useFocusEffect(
+    useCallback(() => {
+      if (!chatId) return;
+      setActiveScreen({ type: 'chat', chatId });
+      return () => setActiveScreen(null);
+    }, [chatId])
+  );
 
   const handleSend = async () => {
     if (!canSend) return;
@@ -76,6 +97,20 @@ export function ChatScreen({ participant }: { participant: ChatContact }) {
         <Text numberOfLines={1} style={styles.headerName}>
           {participant.fullName || 'Usuário'}
         </Text>
+        {chatId ? (
+          <Pressable
+            accessibilityLabel={muteLabel}
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={handleToggleMute}
+            style={({ pressed }) => pressed && styles.pressed}>
+            <Ionicons
+              color={BrandColors.textSecondary}
+              name={isMuted ? 'notifications-off-outline' : 'notifications-outline'}
+              size={22}
+            />
+          </Pressable>
+        ) : null}
       </View>
 
       <KeyboardAvoidingView

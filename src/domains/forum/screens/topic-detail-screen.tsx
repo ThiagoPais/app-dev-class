@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,9 +16,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { MiniProfileSheet, type ChatContact } from '@/domains/chat';
 import { BrandColors } from '@/shared/constants/colors';
+import { setActiveScreen } from '@/shared/utils/active-screen';
 import { confirmAction, showAlert } from '@/shared/utils/dialogs';
 
 import { AuthorAvatar } from '../components/author-avatar';
+import { FollowButton } from '../components/follow-button';
 import { ForumHeader, goBackToForum, HeaderIconButton } from '../components/forum-header';
 import { MessageItem } from '../components/message-item';
 import { PaginationFooter } from '../components/pagination-footer';
@@ -26,6 +28,7 @@ import { ReplyComposer } from '../components/reply-composer';
 import { VoteControl } from '../components/vote-control';
 import { useTopicDetail } from '../hooks/use-topic-detail';
 import type { VoteType } from '../models/forumTypes';
+import { markTopicSeen } from '../services/forum.service';
 import { formatRelativeTime, wasEdited } from '../utils/format';
 
 const VOTE_ERROR = 'Não foi possível registrar seu voto. Tente novamente.';
@@ -39,6 +42,18 @@ export function TopicDetailScreen({ topicId }: { topicId: string }) {
 
   const isAuthor = Boolean(topic && userId && topic.authorId === userId);
   const editingMessage = messages.find((message) => message.id === editingMessageId) ?? null;
+
+  // Pushes for this topic show no banner while it is open.
+  useFocusEffect(
+    useCallback(() => {
+      setActiveScreen({ type: 'forum', topicId });
+      // Opening the topic marks its replies as seen for the inbox (A6).
+      if (userId) {
+        markTopicSeen(topicId, userId).catch((error) => console.warn('[forum] Failed to mark seen:', error));
+      }
+      return () => setActiveScreen(null);
+    }, [topicId, userId])
+  );
 
   const handleTopicVote = (voteType: VoteType) => {
     detail.voteTopic(voteType).catch((error) => {
@@ -176,6 +191,7 @@ export function TopicDetailScreen({ topicId }: { topicId: string }) {
 
         <View style={styles.topicFooter}>
           <VoteControl netVotes={topic.netVotes} onVote={handleTopicVote} vote={detail.topicVote} />
+          <FollowButton topicId={topicId} topicTitle={topic.title} />
           {topic.isLocked ? (
             <View style={styles.locked}>
               <Ionicons color={BrandColors.textSecondary} name="lock-closed" size={14} />
