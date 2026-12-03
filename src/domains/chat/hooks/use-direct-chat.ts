@@ -162,6 +162,7 @@ export function useDirectChat(participant: ChatContact) {
   );
 
   return {
+    chatId,
     myId,
     messages,
     canSend: Boolean(chatId),

@@ -57,6 +57,15 @@ export interface MessageVote {
   createdAt: Date;
 }
 
+export interface TopicFollow {
+  topicId: string;
+  topicTitle: string;
+  followedAt: Date;
+  unreadReplies: number;
+  lastReplyAt: Date | null;
+  lastReplyAuthorName: string | null;
+}
+
 export interface CreateForumTopicDTO {
   authorId: string;
   authorSnapshot: AuthorSnapshot;

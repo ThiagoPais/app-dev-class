@@ -2,6 +2,7 @@ export * from './author-avatar';
 export * from './category-chips';
 export * from './city-card';
 export * from './city-chips';
+export * from './follow-button';
 export * from './forum-header';
 export * from './message-item';
 export * from './pagination-footer';

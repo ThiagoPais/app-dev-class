@@ -6,10 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandColors } from '@/shared/constants/colors';
 
-import { useNotifications } from '../hooks/use-notifications';
-import type { AppNotification, NotificationKind } from '../mocks/notifications.mock';
+import { useInbox, type InboxItem } from '../hooks/use-inbox';
 
-type Filter = 'all' | NotificationKind;
+type Filter = 'all' | InboxItem['kind'];
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'Todas' },
@@ -22,64 +21,88 @@ function goBack() {
   else router.replace('/(logged)/(tabs)/profile');
 }
 
-function NotificationRow({
-  item,
-  onPress,
-}: {
-  item: AppNotification;
-  onPress: (item: AppNotification) => void;
-}) {
+function formatTime(date: Date): string {
+  return date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+function openItem(item: InboxItem) {
+  if (item.kind === 'forum') {
+    router.push({ pathname: '/forum/[topicId]', params: { topicId: item.follow.topicId } });
+    return;
+  }
+  const { contact } = item.chat;
+  if (!contact) {
+    router.push('/chat');
+    return;
+  }
+  router.push({
+    pathname: '/chat/[userId]',
+    params: { userId: contact.id, name: contact.fullName, avatarUrl: contact.avatarUrl ?? undefined },
+  });
+}
+
+function InboxRow({ item, onPress }: { item: InboxItem; onPress: (item: InboxItem) => void }) {
   const isChat = item.kind === 'chat';
+  const title = isChat ? 'Nova mensagem' : `Novas respostas em ${item.follow.topicTitle}`;
+  const count = isChat ? item.chat.unreadCount : item.follow.unreadReplies;
 
   return (
     <Pressable
       accessibilityRole="button"
       onPress={() => onPress(item)}
-      style={({ pressed }) => [styles.row, !item.read && styles.rowUnread, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.row, styles.rowUnread, pressed && styles.pressed]}>
       <View style={[styles.iconWrap, isChat ? styles.iconChat : styles.iconForum]}>
-        <Ionicons
-          color={BrandColors.white}
-          name={isChat ? 'chatbubble-ellipses' : 'heart'}
-          size={18}
-        />
+        <Ionicons color={BrandColors.white} name={isChat ? 'chatbubble-ellipses' : 'chatbox-ellipses'} size={18} />
       </View>
       <View style={styles.rowBody}>
         <View style={styles.rowTop}>
           <Text numberOfLines={1} style={styles.rowTitle}>
-            {item.title}
+            {title}
           </Text>
-          <Text style={styles.rowTime}>{item.time}</Text>
+          <Text style={styles.rowTime}>{formatTime(item.lastActivityAt)}</Text>
         </View>
-        <Text numberOfLines={1} style={styles.rowActor}>
-          {item.actorName}
-          {item.context ? <Text style={styles.rowContext}> · {item.context}</Text> : null}
-        </Text>
-        <Text numberOfLines={2} style={styles.rowMessage}>
-          {item.message}
-        </Text>
+        {isChat ? (
+          <>
+            <Text numberOfLines={1} style={styles.rowActor}>
+              {item.chat.title}
+              <Text style={styles.rowContext}> · {count}</Text>
+            </Text>
+            <Text numberOfLines={2} style={styles.rowMessage}>
+              {item.chat.preview}
+            </Text>
+          </>
+        ) : (
+          <Text numberOfLines={2} style={styles.rowMessage}>
+            {count} nova(s) resposta(s)
+          </Text>
+        )}
       </View>
-      {!item.read ? <View style={styles.unreadDot} /> : null}
+      <View style={styles.unreadDot} />
     </Pressable>
   );
 }
 
-/** Mocked notifications list (chat messages and favorite forum activity). */
+/** Unread conversations and followed topics with new replies; opening one marks it read or seen. */
 export function NotificationsScreen() {
-  const { notifications, unreadCount, markAsRead, markAllAsRead: markAllRead } = useNotifications();
+  const { items, unreadCount, markAsRead, markAllAsRead } = useInbox();
   const [filter, setFilter] = useState<Filter>('all');
 
   const visible = useMemo(
-    () => (filter === 'all' ? notifications : notifications.filter((n) => n.kind === filter)),
-    [filter, notifications]
+    () => (filter === 'all' ? items : items.filter((item) => item.kind === filter)),
+    [filter, items]
   );
 
   const handlePress = useCallback(
-    (item: AppNotification) => {
-      markAsRead(item.id);
-      router.push(item.kind === 'chat' ? '/chat' : '/(logged)/(tabs)/forum');
+    (item: InboxItem) => {
+      markAsRead(item).catch((error) => console.warn('[inbox] Failed to mark as read:', error));
+      openItem(item);
     },
     [markAsRead]
   );
+
+  const markAllRead = useCallback(() => {
+    markAllAsRead().catch((error) => console.warn('[inbox] Failed to mark all as read:', error));
+  }, [markAllAsRead]);
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.screen}>
@@ -127,7 +150,7 @@ export function NotificationsScreen() {
             <Text style={styles.emptyText}>Nenhuma notificação por aqui.</Text>
           </View>
         }
-        renderItem={({ item }) => <NotificationRow item={item} onPress={handlePress} />}
+        renderItem={({ item }) => <InboxRow item={item} onPress={handlePress} />}
         showsVerticalScrollIndicator={false}
       />
     </SafeAreaView>
